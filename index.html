@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ashfall Pools: pools de liquidez da Solana, com simulador</title>
+<meta name="description" content="Ranking das pools de liquidez da Solana (Orca, Raydium, Meteora) e simulador com perda impermanente e custos, contra segurar ou deixar SOL em JitoSOL.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+.viz-root{color-scheme:light;--surface-1:#ffffff;--surface-2:#f6f6f4;--text-primary:#191919;--text-secondary:#666666;
+--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--band:#cce3fd;--good:#006c10;--critical:#d03b3b}
+@media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#0b0b0b;--text-primary:#efefef;
+--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888;--band:#1b3d66;--good:#53c556;--critical:#eb6263}}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.viz-root{background:var(--surface-2);color:var(--text-primary);min-height:100vh;padding:28px 20px}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:0 0 2px}
+.sub{color:var(--text-secondary);margin:0 0 16px}
+.hero{background:var(--surface-1);border-radius:10px;padding:16px 18px;margin-bottom:16px;box-shadow:inset 4px 0 0 var(--s1)}
+.hero p{margin:0 0 6px}.hero p:last-child{margin:0;color:var(--text-secondary);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:16px}
+@media (max-width:600px){.viz-root{padding:16px 10px}.card,.tile{padding:12px}.tile .v{font-size:20px}}
+.tile,.card{background:var(--surface-1);border-radius:10px;padding:14px 16px}
+.tile .k{color:var(--text-secondary);font-size:13px}.tile .v{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.tile .d{color:var(--text-secondary);font-size:12px}
+.card{margin-bottom:16px}.note{color:var(--text-secondary);font-size:13px;margin:2px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.chips button{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--grid);border-radius:16px;padding:4px 12px;font:13px system-ui;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--s1);border-color:var(--s1);color:#fff}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px;border-bottom:1px solid var(--grid);white-space:nowrap}
+th.l,td.l{text-align:left}th{color:var(--text-secondary);font-weight:600}
+th[title]{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+tr.sel td{background:color-mix(in srgb,var(--s1) 10%,transparent)}
+.pos{color:var(--good)}.neg{color:var(--critical)}.muted{color:var(--text-secondary)}
+.go{background:none;cursor:pointer;border:1px solid var(--s1);color:var(--s1);border-radius:6px;padding:1px 8px;font:600 12px system-ui}
+.go:hover{background:color-mix(in srgb,var(--s1) 12%,transparent)}
+.controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin:6px 0 14px}
+.controls label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-secondary)}
+.controls select,.controls input[type=number]{font:14px system-ui;padding:5px 8px;border:1px solid var(--grid);border-radius:6px;background:var(--surface-2);color:var(--text-primary)}
+.controls input[type=number]{width:90px}
+.controls .chk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--text-primary);padding-bottom:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--text-secondary);margin:4px 0}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.legend i.box{height:10px;border-radius:2px}
+svg.chart{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--text-secondary);font-size:11px;font-family:system-ui}
+svg .lbl{fill:var(--text-primary);font-size:12px;font-weight:600}
+.tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--grid);border-radius:8px;
+padding:6px 10px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;z-index:5;font-variant-numeric:tabular-nums}
+.tip i{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.verdict{font-size:16px;margin:0 0 12px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;font-size:14px}
+.explain h3{font-size:14px;margin:0}.explain p{margin:4px 0 0}
+footer{color:var(--text-secondary);font-size:12px;margin-top:20px}
+a{color:var(--s1)}
+</style></head>
+<body><div class="viz-root"><main>
+<h1>Ashfall Pools</h1>
+<p class="sub">Pools de liquidez da Solana: o APR anunciado e o que teria sobrado de verdade.</p>
+
+<div class="hero">
+<p>Os sites das DEXs mostram o <b>APR de taxas</b>. Ele não desconta a <b>perda impermanente</b> (quando o preço anda, a pool vende o que sobe e compra o que cai) nem o custo de <b>reposicionar a faixa</b>. Aqui você escolhe uma pool, um valor e uma faixa e vê, hora a hora, com preços e volumes reais, quanto teria sobrado. A comparação é com duas alternativas: só segurar os tokens ou deixar SOL rendendo em JitoSOL.</p>
+<p>Só leitura de dados públicos: sem carteira, sem login e sem transações. Isto é uma calculadora, não uma recomendação de investimento.</p>
+</div>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="card">
+<h2>Ranking das pools</h2>
+<p class="note">As ~300 pools de maior volume de cada DEX. Ficam só as de tokens conhecidos, com TVL acima de US$ 250 mil, mais de 14 dias de vida, sem volume suspeito nem pico de um dia. A ordem segue o <b>menor</b> APR entre 24h e 7 dias.</p>
+<div class="chips" id="chips"></div>
+<div class="tablewrap"><table id="rank"></table></div>
+</div>
+
+<div class="card" id="sim">
+<h2>Simulador</h2>
+<p class="note">Entra na primeira hora do período e paga swap, slippage e transação. Ganha taxas nas horas em que o preço fecha dentro da faixa. Com "repor", quando sai da faixa, fecha a posição, troca de volta para 50/50 e abre uma faixa nova centrada no preço (pagando tudo de novo).</p>
+<div class="controls">
+<label>Pool<select id="c-pool"></select></label>
+<label>Valor (US$)<input type="number" id="c-usd" value="120" min="10" step="10"></label>
+<label>Faixa<select id="c-w"></select></label>
+<label class="chk"><input type="checkbox" id="c-reb" checked> repor quando sair</label>
+<label>Período<select id="c-days"><option value="7">7 dias</option><option value="14">14 dias</option><option value="30" selected>30 dias</option><option value="0">tudo (~41 dias)</option></select></label>
+</div>
+<div class="controls" id="fin-ctl" hidden>
+<label class="chk"><input type="checkbox" id="c-fin"> financiar: pegar emprestado no Kamino, com JitoSOL de garantia</label>
+<label>Pega emprestado<select id="c-borrow"><option>USDC</option><option>USDT</option></select></label>
+<label>Empréstimo / garantia (%)<input type="number" id="c-ltv" value="30" min="5" max="64" step="5"></label>
+</div>
+<p class="note" id="fin-note" hidden></p>
+<p class="verdict" id="verdict"></p>
+<div class="tiles" id="simtiles"></div>
+<h2 id="t-val"></h2>
+<div class="legend" id="leg-val"></div>
+<div id="ch-val"></div>
+<h2 id="t-px" style="margin-top:18px"></h2>
+<div class="legend" id="leg-px"></div>
+<div id="ch-px"></div>
+<h2 style="margin-top:18px">Todas as faixas nesta pool e neste período</h2>
+<p class="note">Mesmo valor e mesmo período. "vs segurar" é a diferença para só ter guardado os dois tokens: perda impermanente, mais as taxas, menos os custos.</p>
+<div class="tablewrap"><table id="widths"></table></div>
+</div>
+
+<div class="card">
+<h2>Como ler e onde o simulador pode errar</h2>
+<div class="explain">
+<div><h3>APR de taxas</h3><p>Taxas pagas a quem fornece liquidez (já sem a parte da DEX), divididas pelo TVL da pool inteira e anualizadas. Tokens de incentivo ficam de fora: podem perder o valor.</p></div>
+<div><h3>Sua parte das taxas</h3><p>É a estimativa mais fraca. A liquidez ativa de cada hora não é pública, então o simulador supõe que a da pool está numa faixa de ±15% (pares voláteis), ±1% (SOL/LST) ou ±0,2% (dólar/dólar). Se a pool for mais concentrada que isso, as faixas estreitas ganham <b>menos</b> do que aparece aqui.</p></div>
+<div><h3>Custos</h3><p>Em cada entrada ou reposição: metade da posição trocada, pagando a taxa da pool e 0,1% de slippage, mais US$ 0,05 de transação. Com pouco dinheiro, os US$ 0,05 pesam muito.</p></div>
+<div><h3>Modo financiado (pools de dólar)</h3><p>Você deposita JitoSOL no Kamino, pega USDC ou USDT emprestado e põe na pool. Os juros são os reais do Kamino, hora a hora. A "sobra" é a posição no fim menos a dívida no fim; o staking do JitoSOL não entra, porque rende com ou sem a pool. Se o SOL cai, o empréstimo pesa mais sobre a garantia e, no limite, o Kamino liquida.</p></div>
+<div><h3>Limites</h3><p>Usa o fechamento de cada hora (um pico que sai e volta dentro da hora não conta) e o TVL de hoje para o período inteiro. Resultado passado não garante o próximo período.</p></div>
+</div>
+</div>
+
+<footer>Dados: APIs públicas da Orca, Raydium e Meteora (ranking) , GeckoTerminal (preço e volume por hora) e Kamino Lend (juros e preço do JitoSOL), atualizados a cada hora. <span id="upd"></span> Parte do projeto Ashfall; ver também o <a href="https://radar.jornadio.com">Ashfall Funding Radar</a>.</footer>
+</main></div>
+<div class="tip" id="tip"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const nf=(x,d=2)=>x.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=(x,d=2)=>'US$ '+nf(x,d);
+const pct=(x,d=1)=>nf(x*100,d)+'%';
+const sgn=(x,f)=>(x>0?'+':x<0?'−':'')+f(Math.abs(x));
+const big=x=>x>=1e6?'US$ '+nf(x/1e6,1)+' mi':'US$ '+nf(x/1e3,0)+' mil';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CAT={'SOL/dolar':'SOL/dólar','colado SOL':'colado SOL','colado dolar':'colado dólar','volatil':'volátil'};
+const WIDTHS=[0.01,0.02,0.05,0.10,0.20,0.30,0];
+const WIDTHS_USD=[0.001,0.002,0.005,0.01,0];
+const widthsFor=info=>info.category==='colado dolar'?WIDTHS_USD:WIDTHS;
+const wname=w=>w<=0?'curva inteira':'±'+nf(w*100,w<0.01?1:0)+'%';
+let D,cat='todas',cache={},K=null;
+
+/* ---------- simulation (same maths as pools/sim.py) ---------- */
+const eff=w=>w<=0?1:(1+w)/w;
+function rng(vq,p,w){const pa=w>0?p/(1+w):p*1e-9,pb=w>0?p*(1+w):p*1e9,sp=Math.sqrt(p),sa=Math.sqrt(pa),sb=Math.sqrt(pb);
+ return {pa,pb,L:vq/(p*(1/sp-1/sb)+(sp-sa))};}
+function rval(r,p){const sa=Math.sqrt(r.pa),sb=Math.sqrt(r.pb),s=Math.min(Math.max(Math.sqrt(p),sa),sb);
+ return r.L*(1/s-1/sb)*p+r.L*(s-sa);}
+function simulate(h,info,usd0,w,reb,i0){
+ const C=D.consts,fee=info.fee_rate,mult=eff(w)/eff(info.ref_width);
+ const cost=(vq,qu)=>vq*0.5*(fee+C.slippage)+C.tx_cost_usd/qu;
+ const n=h.p.length,p0=h.p[i0],q0=h.q[i0];
+ const v0=usd0/q0;let paid=cost(v0,q0),pos=rng(v0-paid,p0,w),fees=0,moves=[],inside=0;
+ const bands=[{i:i0,pa:pos.pa,pb:pos.pb}],lp=[usd0-paid*q0];
+ const hb=usd0*0.5/(p0*q0),hq=usd0*0.5/q0,hold=[usd0];
+ const solUsd=i=>info.base_sol?h.p[i]*h.q[i]:info.quote_sol?h.q[i]:null,sol0=solUsd(i0),jito=sol0?[usd0]:null;
+ for(let i=i0+1;i<n;i++){const p=h.p[i];
+  if(p>=pos.pa&&p<=pos.pb){inside++;fees+=rval(pos,p)*h.v[i]*fee*info.lp_share/info.tvl*mult;}
+  else if(reb){const v=rval(pos,p),c=cost(v,h.q[i]);paid+=c;pos=rng(v-c,p,w);moves.push(i);bands.push({i,pa:pos.pa,pb:pos.pb});}
+  lp.push((rval(pos,p)+fees)*h.q[i]);hold.push((hb*p+hq)*h.q[i]);
+  if(jito)jito.push(usd0/sol0*Math.pow(1+C.jitosol_apy,(h.t[i]-h.t[i0])/3.1536e7)*solUsd(i));}
+ const qn=h.q[n-1];
+ return {lp,hold,jito,bands,moves,fees:fees*qn,costs:paid*qn,inside:inside/(n-1-i0),final:lp[lp.length-1]};
+}
+
+/* ---------- financed mode: Kamino loan against JitoSOL (same maths as pools/kamino.py) ---------- */
+async function kam(){if(K===null){try{K=await (await fetch('kamino.json',{cache:'no-cache'})).json();
+ $('c-borrow').value=K.borrow_now.USDC<=K.borrow_now.USDT?'USDC':'USDT';}catch(e){K=false;}}return K;}
+function finance(h,i0,r,usd0,borrow,ltv){
+ /* the debt is priced with the pool's own feed, like the position, so a gap between price sources is not counted as profit or loss */
+ const ki=t=>Math.min(K.jito_px.length-1,Math.max(0,Math.round((t-K.t0)/3600))),k0=ki(h.t[i0]);
+ const px=i=>borrow===h.quote?h.q[i]:borrow===h.base?h.p[i]*h.q[i]:K[borrow+'_px'][ki(h.t[i])];
+ const debt0=usd0/px(i0);let debt=debt0,apy=0,worst=ltv,worstT=h.t[i0],liqAt=null,l=ltv;
+ const jito=usd0/ltv/K.jito_px[k0],debtUsd=[usd0];
+ for(let i=i0+1;i<h.t.length;i++){const k=ki(h.t[i]),a=K[borrow][k];apy+=a;debt*=Math.pow(1+a,1/8760);
+  const du=debt*px(i);l=du/(jito*K.jito_px[k]);debtUsd.push(du);
+  if(l>worst){worst=l;worstT=h.t[i];}if(liqAt==null&&l>=K.liq[k])liqAt=h.t[i];}
+ const last=debtUsd[debtUsd.length-1],liq=K.liq[ki(h.t[h.t.length-1])];
+ return {debt:debtUsd,interest:(debt-debt0)*px(h.t.length-1),carry:r.final-last,avgApy:apy/Math.max(1,debtUsd.length-1),worst,worstT,liq,liqAt,
+  cushion:1-l/liq,coll0:usd0/ltv,borrow};
+}
+
+/* ---------- charts (hand-made SVG, one y-axis each) ---------- */
+let W=1000,H=280;const M={l:52,r:112,t:12,b:28};
+const fit=el=>{W=Math.round(Math.min(1000,Math.max(340,el.clientWidth||1000)));H=W<600?260:280;}; /* draw at real size: text stays 11px on phones */
+function scale(d0,d1,r0,r1){return v=>r0+(v-d0)/(d1-d0||1)*(r1-r0);}
+function ticks(a,b,n){const s=Math.pow(10,Math.floor(Math.log10((b-a)/n||1))),m=[1,2,2.5,5,10].map(k=>k*s).find(k=>(b-a)/k<=n)||s*10;
+ const out=[];for(let v=Math.ceil(a/m)*m;v<=b+1e-9;v+=m)out.push(+v.toPrecision(12));return out;}
+const dfmt=t=>new Date(t*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+const dhfmt=t=>new Date(t*1000).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function frame(ts,lo,hi,yfmt){
+ const x=scale(ts[0],ts[ts.length-1],M.l,W-M.r),y=scale(lo,hi,H-M.b,M.t);let g='';
+ for(const v of ticks(lo,hi,5)){g+=`<line x1="${M.l}" x2="${W-M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${M.l-8}" y="${y(v)+4}" text-anchor="end">${yfmt(v)}</text>`;}
+ const days=(ts[ts.length-1]-ts[0])/86400,step=Math.max(1,Math.round(days/((W-M.l-M.r)/90)))*86400;
+ for(let t=Math.ceil(ts[0]/86400)*86400;t<=ts[ts.length-1];t+=step)g+=`<text x="${x(t)}" y="${H-8}" text-anchor="middle">${dfmt(t)}</text>`;
+ g+=`<line x1="${M.l}" x2="${W-M.r}" y1="${H-M.b}" y2="${H-M.b}" stroke="var(--axis)"/>`;
+ return {x,y,g};
+}
+const path=(ts,vs,x,y)=>'M'+vs.map((v,i)=>x(ts[i]).toFixed(1)+','+y(v).toFixed(1)).join('L');
+function endLabels(items,y){ /* direct labels at line ends, nudged apart */
+ const ls=items.map(o=>({...o,py:y(o.v)})).sort((a,b)=>a.py-b.py);
+ for(let i=1;i<ls.length;i++)if(ls[i].py-ls[i-1].py<16)ls[i].py=ls[i-1].py+16;
+ return ls.map(o=>`<text class="lbl" x="${W-M.r+8}" y="${o.py+4}">${esc(o.name)}</text>`).join('');
+}
+function hover(svg,ts,x,render){
+ const tip=$('tip'),cross=svg.querySelector('.cross');
+ svg.addEventListener('pointermove',e=>{const b=svg.getBoundingClientRect(),px=(e.clientX-b.left)/b.width*W;
+  if(px<M.l||px>W-M.r){tip.style.display='none';cross.style.display='none';return;}
+  let lo=0,hi=ts.length-1;const t=ts[0]+(px-M.l)/(W-M.r-M.l)*(ts[ts.length-1]-ts[0]);
+  while(hi-lo>1){const m=(lo+hi)>>1;ts[m]<t?lo=m:hi=m;} const i=t-ts[lo]<ts[hi]-t?lo:hi;
+  cross.setAttribute('x1',x(ts[i]));cross.setAttribute('x2',x(ts[i]));cross.style.display='';
+  tip.innerHTML=render(i);tip.style.display='block';
+  tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(e.clientY+14)+'px';});
+ svg.addEventListener('pointerleave',()=>{tip.style.display='none';cross.style.display='none';});
+}
+function valueChart(h,i0,r,info,F){
+ fit($('ch-val'));
+ const ts=h.t.slice(i0),S=[{name:'Na pool',v:r.lp,c:'var(--s1)'},{name:'Segurar 50/50',v:r.hold,c:'var(--s2)'}];
+ if(r.jito)S.push({name:'Tudo em JitoSOL',v:r.jito,c:'var(--s3)'});
+ if(F)S.push({name:'Dívida no Kamino',v:F.debt,c:'var(--critical)'});
+ let lo=Infinity,hi=-Infinity;for(const s of S)for(const v of s.v){if(v<lo)lo=v;if(v>hi)hi=v;}
+ const pad=(hi-lo)*0.08||1,yd=hi-lo>8?0:hi-lo>0.8?1:2,f=frame(ts,lo-pad,hi+pad,v=>'$'+nf(v,yd));
+ let g=f.g+S.map(s=>`<path d="${path(ts,s.v,f.x,f.y)}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round"/>`).join('');
+ g+=endLabels(S.map(s=>({name:s.name,v:s.v[s.v.length-1]})),f.y);
+ $('leg-val').innerHTML=S.map(s=>`<span><i style="background:${s.c}"></i>${s.name}</span>`).join('');
+ $('ch-val').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Valor em dólares de cada alternativa ao longo do período">${g}<line class="cross" y1="${M.t}" y2="${H-M.b}" stroke="var(--axis)" style="display:none"/></svg>`;
+ hover($('ch-val').firstChild,ts,f.x,i=>`<b>${dhfmt(ts[i])}</b><br>`+S.map(s=>`<i style="background:${s.c}"></i>${s.name}: <b>${usd(s.v[i])}</b>`).join('<br>'));
+}
+function priceChart(h,i0,r,info,w){
+ fit($('ch-px'));
+ const ts=h.t.slice(i0),ps=h.p.slice(i0);
+ let lo=Math.min(...ps),hi=Math.max(...ps);
+ if(w>0)for(const b of r.bands){lo=Math.min(lo,b.pa);hi=Math.max(hi,b.pb);}
+ const pad=(hi-lo)*0.06||hi*0.01,dg=Math.max(0,3-Math.floor(Math.log10(Math.abs(hi)||1)));
+ const f=frame(ts,lo-pad,hi+pad,v=>nf(v,Math.min(dg,6)));
+ let g=f.g;
+ if(w>0)r.bands.forEach((b,k)=>{const x0=f.x(h.t[b.i]),x1=k+1<r.bands.length?f.x(h.t[r.bands[k+1].i]):W-M.r;
+  g+=`<rect x="${x0}" y="${f.y(b.pb)}" width="${Math.max(1,x1-x0-2)}" height="${f.y(b.pa)-f.y(b.pb)}" fill="var(--band)" rx="2"/>`;});
+ g+=`<path d="${path(ts,ps,f.x,f.y)}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+ for(const i of r.moves)g+=`<circle cx="${f.x(h.t[i])}" cy="${f.y(h.p[i])}" r="4" fill="var(--s2)" stroke="var(--surface-1)" stroke-width="2"/>`;
+ g+=`<text class="lbl" x="${W-M.r+8}" y="${f.y(ps[ps.length-1])+4}">${esc(info.base)} em ${esc(info.quote)}</text>`;
+ $('leg-px').innerHTML=`<span><i style="background:var(--s1)"></i>Preço de ${esc(info.base)} em ${esc(info.quote)}</span>`+
+  (w>0?`<span><i class="box" style="background:var(--band)"></i>Faixa da posição</span>`:'')+
+  (r.moves.length?`<span><i class="box" style="background:var(--s2);border-radius:50%;width:10px"></i>Reposição (${r.moves.length})</span>`:'');
+ $('ch-px').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Preço e faixa da posição ao longo do período">${g}<line class="cross" y1="${M.t}" y2="${H-M.b}" stroke="var(--axis)" style="display:none"/></svg>`;
+ hover($('ch-px').firstChild,ts,f.x,i=>{let b=r.bands[0];for(const x of r.bands)if(x.i<=i+i0)b=x;
+  const p=ps[i],inn=p>=b.pa&&p<=b.pb;
+  return `<b>${dhfmt(ts[i])}</b><br>Preço: <b>${nf(p,Math.min(dg+2,8))}</b>`+(w>0?`<br>Faixa: ${nf(b.pa,dg+1)} a ${nf(b.pb,dg+1)}<br>${inn?'dentro: ganhando taxas':'fora: sem taxas'}`:'');});
+}
+
+/* ---------- page ---------- */
+function tiles(){
+ const t=[['Pools lidas',D.read,'Orca, Raydium e Meteora'],['Aprovadas',D.kept,D.dropped+' descartadas pelos filtros'],
+  ['Régua: JitoSOL',pct(D.consts.jitosol_apy),'ao ano, sem perda impermanente'],['Atualizado',dhfmt(Date.parse(D.at.replace('Z',':00Z'))/1000),'a cada hora']];
+ $('tiles').innerHTML=t.map(([k,v,d])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+}
+function spark(hist){
+ if(!hist||hist.length<2)return '<span class="muted">pouco histórico</span>';
+ const ts=hist.map(r=>r[0]),vs=hist.map(r=>r[1]),lo=Math.min(...vs),hi=Math.max(...vs);
+ const x=scale(ts[0],ts[ts.length-1],1,79),y=scale(lo,hi||1,19,3);
+ return `<svg width="80" height="22" viewBox="0 0 80 22" aria-label="APR de ${pct(lo,0)} a ${pct(hi,0)}"><path d="${'M'+vs.map((v,i)=>x(ts[i]).toFixed(1)+','+y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--s1)" stroke-width="1.5"/></svg>`;
+}
+function rank(){
+ const cats=['todas',...new Set(D.pools.map(p=>p.category))];
+ $('chips').innerHTML=cats.map(c=>`<button type="button" data-c="${c}" aria-pressed="${c===cat}">${c==='todas'?'Todas':CAT[c]||c}</button>`).join('');
+ $('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;rank();});
+ const rows=D.pools.filter(p=>cat==='todas'||p.category===cat),sel=$('c-pool').value;
+ $('rank').innerHTML=`<thead><tr><th>#</th><th class="l">Par</th><th class="l">DEX</th><th class="l">Categoria</th><th>TVL</th><th>Volume 24h</th>
+<th title="Taxas pagas aos provedores nas últimas 24h, anualizadas sobre o TVL">APR 24h</th><th title="O mesmo, na média de 7 dias (a Meteora não publica)">APR 7d</th>
+<th title="Staking que um token de staking líquido (LST) continua rendendo dentro da pool">+staking</th><th title="APR de 24h a cada hora desde que o buscador começou">histórico</th><th></th></tr></thead><tbody>`+
+ rows.map((p,i)=>`<tr${p.address===sel?' class="sel"':''}><td>${i+1}</td><td class="l"><b>${esc(p.pair)}</b></td><td class="l">${p.venue}</td><td class="l">${CAT[p.category]||p.category}</td>
+<td>${big(p.tvl)}</td><td>${big(p.vol24)}</td><td>${pct(p.fee_apr_24h)}</td><td>${p.fee_apr_7d==null?'<span class="muted">—</span>':pct(p.fee_apr_7d)}</td>
+<td>${p.stake_apr?pct(p.stake_apr):'<span class="muted">—</span>'}</td><td>${spark(p.apr_hist)}</td><td><button class="go" type="button" data-a="${p.address}">Simular</button></td></tr>`).join('')+'</tbody>';
+ $('rank').querySelectorAll('.go').forEach(b=>b.onclick=()=>{$('c-pool').value=b.dataset.a;run();$('sim').scrollIntoView({behavior:'smooth'});});
+}
+async function hist(a){if(!cache[a])cache[a]=await (await fetch('h/'+a+'.json')).json();return cache[a];}
+async function run(){
+ const info=D.pools.find(p=>p.address===$('c-pool').value);if(!info)return;
+ const WS=widthsFor(info),wsKey=WS.join();
+ if($('c-w').dataset.ws!==wsKey){const prev=+$('c-w').value;$('c-w').dataset.ws=wsKey;
+  $('c-w').innerHTML=WS.map(w=>`<option value="${w}">${wname(w)}</option>`).join('');$('c-w').value=String(WS.includes(prev)?prev:WS[0]);}
+ const h=await hist(info.address),usd0=Math.max(1,+$('c-usd').value||120),w=+$('c-w').value,reb=$('c-reb').checked,days=+$('c-days').value;
+ const n=h.t.length,i0=days?Math.max(0,n-1-days*24):0,r=simulate(h,info,usd0,w,reb&&w>0,i0);
+ const finOk=!!(info.financed&&await kam());$('fin-ctl').hidden=!finOk;$('fin-note').hidden=!finOk;
+ const ltv=finOk?Math.min(K.max_ltv-0.01,Math.max(0.05,(+$('c-ltv').value||30)/100)):0;
+ const F=finOk&&$('c-fin').checked?finance(h,i0,r,usd0,$('c-borrow').value,ltv):null;
+ if(finOk)$('fin-note').innerHTML=`Hoje no Kamino, pegar USDC custa <b>${pct(K.borrow_now.USDC)}</b> e USDT <b>${pct(K.borrow_now.USDT)}</b> ao ano. O JitoSOL vale até ${pct(K.max_ltv,0)} como garantia e é liquidado em ${pct(K.liq[K.liq.length-1],0)}. Staking do JitoSOL: ${pct(K.staking_apy)} ao ano, com ou sem a pool.`;
+ const ret=r.final/usd0-1,vsH=r.final-r.hold[r.hold.length-1],vsJ=r.jito?r.final-r.jito[r.jito.length-1]:null;
+ const dd=(h.t[n-1]-h.t[i0])/86400,mv=(h.p[n-1]/h.p[i0]-1);
+ $('verdict').innerHTML=`<b>${esc(info.pair)}</b> (${info.venue}), ${wname(w)}${w>0?(reb?', repondo':', parada'):''}: ${usd(usd0,0)} virariam <b>${usd(r.final)}</b> em ${nf(dd,0)} dias. `+
+  `Isso é <b class="${vsH>=0?'pos':'neg'}">${sgn(vsH,usd)}</b> do que só segurar`+(vsJ!=null?` e <b class="${vsJ>=0?'pos':'neg'}">${sgn(vsJ,usd)}</b> do que deixar tudo em JitoSOL`:'')+
+  `. No período, ${esc(info.base)} variou ${sgn(mv,v=>pct(v))} em ${esc(info.quote)}.`+
+  (F?`<br>Financiado: ${usd(usd0,0)} em ${F.borrow} contra ${usd(F.coll0,0)} de JitoSOL custaram <b>${usd(F.interest)}</b> de juros (média de ${pct(F.avgApy)} ao ano). `+
+  `Depois de pagar a dívida, sobram <b class="${F.carry>=0?'pos':'neg'}">${sgn(F.carry,usd)}</b> (${sgn(F.carry/usd0/dd*365,v=>pct(v))} ao ano). `+
+  `O empréstimo chegou a <b>${pct(F.worst,0)}</b> da garantia (${dhfmt(F.worstT)}); o Kamino liquida em ${pct(F.liq,0)}`+
+  (F.liqAt?`. <b class="neg">Teria sido liquidado em ${dhfmt(F.liqAt)}.</b>`:`. No fim, o JitoSOL aguentaria cair mais ${pct(F.cushion,0)} antes da liquidação.`):'');
+ const T=[['Resultado',usd(r.final),sgn(ret,v=>pct(v))+' no período'],['Taxas ganhas',usd(r.fees),'estimativa'],['Custos',usd(r.costs),'entrada e reposições'],
+  ['Reposições',w>0&&reb?r.moves.length:'—',w>0?'':'curva inteira não sai'],['Tempo na faixa',pct(r.inside,0),'horas ganhando taxas']];
+ if(F)T.push(['Juros do empréstimo',usd(F.interest),'média '+pct(F.avgApy)+' ao ano'],['Sobra após a dívida',sgn(F.carry,usd),sgn(F.carry/usd0/dd*365,v=>pct(v))+' ao ano'],
+  ['Pior empréstimo/garantia',pct(F.worst,0),'liquida em '+pct(F.liq,0)]);
+ $('simtiles').innerHTML=T.map(([k,v,d])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+ $('t-val').textContent=`Valor de ${usd(usd0,0)} em cada alternativa, hora a hora`;
+ $('t-px').textContent=`Preço de ${info.base} em ${info.quote} e a faixa da posição`;
+ valueChart(h,i0,r,info,F);priceChart(h,i0,r,info,w);
+ const hold=r.hold[r.hold.length-1];
+ let rows=[['Segurar 50/50',hold,null],['Só '+info.base,null,'base'],['Só '+info.quote,null,'quote']];
+ const hb=usd0/(h.p[i0]*h.q[i0]),onlyB=hb*h.p[n-1]*h.q[n-1],onlyQ=usd0/h.q[i0]*h.q[n-1];
+ rows[1][1]=onlyB;rows[2][1]=onlyQ;if(r.jito)rows.push(['Tudo em JitoSOL',r.jito[r.jito.length-1],null]);
+ rows=rows.map(([k,v])=>({k,v,s:null}));
+ for(const ww of WS)for(const rb of ww>0?[false,true]:[false]){const s=simulate(h,info,usd0,ww,rb,i0);
+  rows.push({k:wname(ww)+(ww>0?(rb?' repondo':' parada'):''),v:s.final,s,cur:ww===w&&(rb===reb||ww<=0),f:F?finance(h,i0,s,usd0,F.borrow,ltv):null});}
+ $('widths').innerHTML=`<thead><tr><th class="l">Alternativa</th><th>Final</th><th>Retorno</th><th>vs segurar</th><th>Taxas</th><th>Custos</th><th>Reposições</th><th>Na faixa</th>${F?'<th title="Posição no fim menos a dívida no Kamino no fim">Sobra c/ empréstimo</th>':''}</tr></thead><tbody>`+
+  rows.map(o=>`<tr${o.cur?' class="sel"':''}><td class="l">${o.s?'Pool, ':''}${esc(o.k)}</td><td>${usd(o.v)}</td><td class="${o.v>=usd0?'pos':'neg'}">${sgn(o.v/usd0-1,v=>pct(v))}</td>
+<td class="${o.v-hold>=0?'pos':'neg'}">${sgn(o.v-hold,usd)}</td>`+(o.s?`<td>${usd(o.s.fees)}</td><td>${usd(o.s.costs)}</td><td>${o.s.moves.length}</td><td>${pct(o.s.inside,0)}</td>`:'<td></td><td></td><td></td><td></td>')+
+  (F?(o.f?`<td class="${o.f.carry>=0?'pos':'neg'}">${sgn(o.f.carry,usd)}</td>`:'<td></td>'):'')+'</tr>').join('')+'</tbody>';
+ rank();
+}
+async function init(){
+ D=await (await fetch('pools.json',{cache:'no-cache'})).json();
+ tiles();
+ $('c-pool').innerHTML=D.pools.map(p=>`<option value="${p.address}">${esc(p.pair)} · ${p.venue} · APR ${pct(Math.min(p.fee_apr_24h,p.fee_apr_7d??p.fee_apr_24h),0)}</option>`).join('');
+ $('c-w').innerHTML=WIDTHS.map(w=>`<option value="${w}"${w===0.1?' selected':''}>${wname(w)}</option>`).join('');
+ const q=new URLSearchParams(location.hash.slice(1));if(q.get('pool')&&D.pools.some(p=>p.address===q.get('pool')))$('c-pool').value=q.get('pool');
+ ['c-pool','c-usd','c-w','c-reb','c-days','c-fin','c-borrow','c-ltv'].forEach(id=>$(id).addEventListener('change',()=>{history.replaceState(null,'','#pool='+$('c-pool').value);run();}));
+ $('upd').textContent='Última atualização: '+dhfmt(Date.parse(D.at.replace('Z',':00Z'))/1000)+'.';
+ rank();run();
+}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>D&&run(),200);});
+init().catch(e=>{$('tiles').innerHTML='<p class="muted">Não foi possível carregar os dados ('+esc(e.message)+').</p>';});
+</script>
+</body></html>
